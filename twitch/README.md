@@ -120,4 +120,4 @@ twitch/
 
 - 页面层与本仓库代码：MIT，© 2026 alive。
 - 视频流换流引擎：[TwitchAdSolutions](https://github.com/ryanbr/TwitchAdSolutions) `vaft v68.5.144`，© 2020-present TwitchAdSolutions Contributors，MIT；原始项目为 `pixeltris/TwitchAdSolutions`，并包含 `cleanlock/VideoAdBlockForTwitch` 等社区贡献。
-- 完整 MIT 许可文本见 [LICENSE](./LICENSE)。
+- 完整 MIT 许可文本见 [LICENSE](https://github.com/StayAlivez/Web-scripts/blob/main/twitch/LICENSE)。
