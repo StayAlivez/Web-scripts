@@ -1,6 +1,6 @@
 # twitch去广告（Twitch AdBlock）
 
-![version](https://img.shields.io/badge/version-1.0.0-9147ff)
+![version](https://img.shields.io/badge/version-1.0.1-9147ff)
 ![license](https://img.shields.io/badge/license-MIT-green)
 
 一个面向 Tampermonkey / Violentmonkey 的 Twitch 去广告脚本：既清理页面广告位、推广弹窗与广告网络请求，也处理**直播和点播视频流里的插播广告**。
@@ -49,10 +49,12 @@ Twitch 的直播广告主要走 **SSAI（服务端广告拼接）**：广告片�
    - `[twitch去广告·页面层] 页面广告清理层已加载……`
    - `[AD DEBUG] TwitchAdSolutions vaft v230 loading`
    - `[AD DEBUG] Worker intercepted — injecting ad-block hooks`
-4. 自动更新：
-   - 脚本头中的 `@updateURL` / `@downloadURL` 指向 GitHub raw：
+4. 自动更新（GitHub 是唯一源头）：
+   - **从 GitHub 直装**：脚本头中的 `@updateURL` / `@downloadURL` 指向 GitHub raw：
      `https://raw.githubusercontent.com/StayAlivez/Web-scripts/main/twitch/twitch-adblock.user.js`
-   - 脚本管理器会按该地址检查新版本；更新仓库里的 `twitch/twitch-adblock.user.js` 并提升 `@version` 即完成发布。
+     脚本管理器按该地址检查新版本；更新仓库里的 `twitch/twitch-adblock.user.js` 并提升 `@version`、推送即可。
+   - **从 GreasyFork 安装**：按 GreasyFork 的平台规则（[脚本改写说明](https://greasyfork.org/zh-CN/help/rewriting)），GreasyFork 会在分发脚本时把 `@updateURL` / `@downloadURL` 强制改写为 `update.greasyfork.org`，无法在 GreasyFork 分发的代码里保留 GitHub 更新链接。
+   - 因此 GreasyFork 脚本的“**源代码同步**”已设置为上面的 GitHub raw 地址、同步方式为“自动”：GitHub 上 `@version` 递增后，GreasyFork 会自动拉取并发布同一版本；GreasyFork 用户通过 GreasyFork 更新，GitHub 直装用户直接走 GitHub 更新。需要在推送后立即同步时，可在 GreasyFork 管理页配置 Webhook 并在 GitHub 仓库 Settings → Webhooks 添加对应推送地址。
 
 > 国内访问 raw.githubusercontent.com 需要代理时，请在浏览器或脚本管理器的请求层配置代理；脚本本身不内置任何代理地址，也不发起额外网络请求。
 
@@ -99,9 +101,10 @@ localStorage.setItem('twitchAdBlockExtra_log', 'true');      // 打开页面层�
 - 仓库内 `twitch/twitch-adblock.user.js` 是唯一发布产物（约 0.5 MB，远低于 GreasyFork 的 3 MB 代码上限，无需压缩）。
 - 结构：脚本头元数据 → 页面层（自研）→ vaft v68.5.144 引擎（原样内嵌，MIT）。
 - 语法检查：`node --check twitch/twitch-adblock.user.js`。
-- 页面层逻辑可通过无头 Chrome + CDP 注入脚本验证；本次制作时的验证结果：
-  - Chrome 159 无头 + 本地代理 `127.0.0.1:7897`，注入脚本访问 `https://www.twitch.tv/` 与直播频道页 `https://www.twitch.tv/fubgun`（约 45 秒）：vaft v230 加载、Worker 拦截、直播会话建立，无脚本异常；视频正常播放。
-  - 本地测试页：广告域 `fetch` 返回 204、`XMLHttpRequest` 模拟 204、`sendBeacon` 返回已发送的假结果；正常 URL 请求不受影响；广告元素被隐藏而普通元素正常；促销弹窗被关闭；含密码输入框的对话框不会被关闭。
+- 页面层逻辑可通过无头 Chrome + CDP 注入脚本验证；本次制作时的验证结果（v1.0.1）：
+  - Chrome 159 无头 + 本地代理 `127.0.0.1:7897`，注入脚本访问 `https://www.twitch.tv/` 与直播频道页 `https://www.twitch.tv/fubgun`（约 26–45 秒）：vaft v230 加载、Worker 拦截、直播会话建立，无脚本异常；视频正常播放。
+  - 本地测试页：广告域 `fetch` 返回 204（含 `edge.ads.twitch.tv` 与 `paets.advertising.amazon.dev`）、`XMLHttpRequest` 模拟 204、`sendBeacon` 返回已发送的假结果；正常 URL 请求不受影响；广告元素被隐藏而普通元素正常；促销弹窗被关闭；含密码输入框的对话框不会被关闭；嵌套 iframe 中的页面层不会重复运行。
+- 版本记录：`v1.0.0` 首个重写版本；`v1.0.1` 页面层只运行在顶层/官方嵌入上下文，补充拦截 `*.paets.advertising.amazon.dev` 广告 API 域，修正被拦截 `fetch` 返回 204 时的空响应构造。
 - 若 Twitch 改版导致失效：先查看 Console 中 `[AD DEBUG]` 日志；上游有新版时按上文替换引擎；页面选择器变化时只需要更新 `twitch-adblock.user.js` 中的页面层选择器并升版本。
 
 ## 目录

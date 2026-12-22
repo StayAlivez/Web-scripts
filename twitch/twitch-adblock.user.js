@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         twitch去广告
 // @namespace    http://akiyamamio.online/twitch去广告
-// @version      1.0.0
+// @version      1.0.1
 // @description  屏蔽 Twitch 页面广告、促销弹窗与直播/点播中的插播视频广告：内嵌 TwitchAdSolutions vaft 换流引擎绕过 SSAI/CSAI 广告，并拦截广告网络请求、清理广告位与推广弹窗；自动更新走 GitHub。
 // @author       alive, TwitchAdSolutions contributors
 // @icon         https://assets.twitch.tv/assets/favicon-32-e29e246c157142c94346.png
@@ -16,7 +16,7 @@
 // ==/UserScript==
 
 /*
- * twitch去广告 v1.0.0
+ * twitch去广告 v1.0.1
  * ----------------------------------------------------------------------------
  * 页面广告清理层（广告请求拦截 / 广告位与推广弹窗清理 / 播放器静音兜底）：
  *   by alive, https://github.com/StayAlivez/Web-scripts
@@ -59,6 +59,17 @@
   if (W.__twitchAdBlockExtraLoaded) return;
   W.__twitchAdBlockExtraLoaded = true;
 
+  // 只运行在顶层页面或 Twitch 官方嵌入播放器上下文中。
+  // Twitch 页面里还藏着多个同源/跨域 iframe（auth、统计、广告 SDK 等），
+  // 在那些 iframe 里重复做 DOM 扫描没有意义，只会浪费 CPU。
+  let nestedFrame = false;
+  try { nestedFrame = window.frameElement !== null; } catch (_) { nestedFrame = true; }
+  if (nestedFrame) {
+    const host = location.hostname;
+    const isEmbedContext = host === 'player.twitch.tv' || host === 'embed.twitch.tv' || location.pathname.startsWith('/embed/');
+    if (!isEmbedContext) return;
+  }
+
   // ---------- 配置 ----------
   const STORE_PREFIX = 'twitchAdBlockExtra_';
   const readFlag = (name, fallback) => {
@@ -96,7 +107,7 @@
   // 1. 广告网络请求拦截（仅广告域）
   // ==========================================================================
   // 只匹配明确的广告/追踪域名；Twitch 自身资源、播放列表、GQL 一律放行。
-  const AD_HOST_RE = /(?:^|\.)(?:edge\.ads\.twitch\.tv|ads\.twitch\.tv|amazon-adsystem\.com|adsrvr\.org|doubleclick\.net|googlesyndication\.com|googleadservices\.com|googletagservices\.com|imasdk\.googleapis\.com|adnxs\.com|ads-twitter\.com|spotxchange\.com|spotx\.tv|teads\.tv|3lift\.com|rubiconproject\.com|pubmatic\.com|openx\.net|criteo\.com|taboola\.com|outbrain\.com)$/i;
+  const AD_HOST_RE = /(?:^|\.)(?:edge\.ads\.twitch\.tv|ads\.twitch\.tv|amazon-adsystem\.com|paets\.advertising\.amazon\.dev|adsrvr\.org|doubleclick\.net|googlesyndication\.com|googleadservices\.com|googletagservices\.com|imasdk\.googleapis\.com|adnxs\.com|ads-twitter\.com|spotxchange\.com|spotx\.tv|teads\.tv|3lift\.com|rubiconproject\.com|pubmatic\.com|openx\.net|criteo\.com|taboola\.com|outbrain\.com)$/i;
 
   function parseHttpUrl(input) {
     let raw = '';
@@ -261,7 +272,7 @@
     '[data-test-selector="modal-close-button"]'
   ].join(', ');
   // 强促销文本：命中才考虑关闭
-  const PROMO_TEXT_RE = /(try (?:turbo|prime)(?: free)?|turbo (?:free trial|free|trial)|upgrade to turbo|get ad[- ]free|ad[- ]free (?:trial|viewing|experience)|prime gaming|免费试用|升级.*turbo|广告-free)/i;
+  const PROMO_TEXT_RE = /(try (?:turbo|prime)(?: free)?|turbo (?:free trial|free|trial)|upgrade to turbo|get ad[- ]free|ad[- ]free (?:trial|viewing|experience)|prime gaming|免费试用|升级.*turbo|广告免费看)/i;
   // 弹窗自身属性含这些词时，即使文本没命中强特征，也按促销弹窗处理
   const PROMO_ATTR_RE = /(promo|upsell|turbo|nudge|interstitial|prime[-_ ]?(?:offer|gift|nudge)|ad[-_ ]?(?:block|free|promo))/i;
 
