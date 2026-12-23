@@ -100,4 +100,7 @@ wss://smartestcountry.com/ws?lang=<lang>[&mode=<mode>][&c=3]
 
 - 匿名：`/api/me` 下发 `sc_gid`（HttpOnly，90 天）设备 cookie；`play` 带 `card`（localStorage `card`）与 `seen`。
 - 账号：Google / Apple 登录，`/api/acct/me` 返回 `me`；WebSocket 连接带 `&tok=`（sessionStorage `who`）或发 `iam` 消息标识账号。
-- 停用：`/api/acct/me` 返回 `ban:{until, why}` 或 WS `hi.ban` / `banned`；页面在 `#banNote` 显示「此账号已被停用至 …」并加 `html.isBanned`。服务端会把停用账号登出；退出登录（`POST /api/acct/logout`）并清本站 storage（保留 `sc_helper_*`）后刷新即匿名，可正常开局（匿名 WS 实测可用）。
+- 停用：`/api/acct/me` 返回 `ban:{until, why}` 或 WS `hi.ban` / `banned`；页面在 `#banNote` 显示「此账号已被停用至 …」并加 `html.isBanned`。
+- Cookie 清单（Chrome 网络服务内存里实测，均 host-only、无 Domain）：`sc_gid`（设备标识，90 天）、`sc_ban`（停用状态）、`sc_pass`（Turnstile 通过标记，24h）、`g_state`（Google One Tap）；账号 Cookie 为 `__Host-sc`（host-only）与 `__Secure-scu`（Domain=smartestcountry.com）。`/api/acct/logout` 的响应只 `Set-Cookie` 清除 `__Host-sc` 与 `__Secure-scu`，不碰 `sc_ban` / `sc_gid`；且页面 JS 不引用 `sc_ban`（HttpOnly，`document.cookie` 删不掉）。
+- 所以停用后仅「退出登录 + 同域刷新」仍会被 `sc_ban` / `sc_gid` 判为停用（v1.3.0 的 bug）。匿名 WS（不带任何 Cookie）实测正常匹配、答题，说明不是 IP 封禁。
+- 双域名：`smartestcountry.com` 与 `www.smartestcountry.com` 跑同一套应用（首页 200、`/api/me` 各自下发新的 `sc_gid`、`wss://www.smartestcountry.com/ws` 匿名 `hi` 无 ban 并可匹配答题）。host-only Cookie 不跨这两个域名共享；`www` 上 `account.js` 的 `across()` 会带 `credentials:'include'` 去主域问一次 `/api/acct/me` 判断是否登录。v1.3.1 的「退出登录并匿名继续」= `POST /api/acct/logout`（账号 Cookie 失效）+ 清 `sessionStorage` 与本站 `localStorage`（保留 `sc_helper_*`）+ 跳到另一域名（带 `?sc_anon=1` 标记，只换一次；再停用则提示清站点 Cookie 或开无痕）。

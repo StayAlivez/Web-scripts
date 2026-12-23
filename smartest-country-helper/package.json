@@ -1,6 +1,6 @@
 {
   "name": "smartest-country-helper",
-  "version": "1.3.0",
+  "version": "1.3.1",
   "private": true,
   "description": "Smartest Country 油猴助手：题库采集、构建、覆盖率报告与端到端测试的项目管理工具",
   "scripts": {
@@ -9,7 +9,7 @@
     "build": "node tools/pm.mjs build",
     "report": "node tools/pm.mjs report",
     "test": "node tools/pm.mjs test",
-    "test:e2e": "node tools/pm.mjs test --e2e --e2e2 --gm",
+    "test:e2e": "node tools/pm.mjs test --e2e --e2e2 --gm --ban",
     "harvest": "node tools/pm.mjs harvest",
     "all": "node tools/pm.mjs all",
     "merge": "node tools/merge.mjs"

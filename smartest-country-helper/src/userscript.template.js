@@ -1,8 +1,8 @@
 // ==UserScript==
 // @name         Smartest Country 助手（提示 / 自动答题 / 题库）
 // @namespace    https://smartestcountry.com/
-// @version      1.3.0
-// @description  在 smartestcountry.com 答题：计算/数列/国旗/轮廓题实时解出、题库命中 + 自动学习；支持 仅提示 / 提示+自动 / 全部自动 / 自动下一局，适配 2026-12 新版站点与油猴存储（题库含综合、进阶难题、历史、体育、首都）。
+// @version      1.3.1
+// @description  在 smartestcountry.com 答题：计算/数列/国旗/轮廓题实时解出、题库命中 + 自动学习；支持 仅提示 / 提示+自动 / 全部自动 / 自动下一局，适配 2026-12 新版站点与油猴存储（题库含综合、进阶难题、科学、历史、体育、首都；账号停用时一键退出并切到 www 线路匿名继续）。
 // @author       SC Helper
 // @license      MIT
 // @match        https://smartestcountry.com/*
@@ -34,7 +34,7 @@
   const LS_BANK = 'sc_helper_v1_bank';
   const GM_SET_KEY = 'sc_v1_settings';
   const GM_BANK_KEY = 'sc_v1_bank';
-  const VERSION = '1.3.0';
+  const VERSION = '1.3.1';
   const DEFAULTS = { mode: 'auto', delay: 700, autoNext: false, collapsed: null };
 
   // ---------------------------------------------------------------- storage
@@ -569,7 +569,7 @@
           </div>
           <div class="banbox hide" id="banBox">
             <div class="banTitle">检测到账号被停用</div>
-            <div class="banText" id="banText">账号被停用期间无法开局。可以退出登录并重置本站设备标识，以匿名身份继续游戏（匿名不保留账号排名与聊天）。</div>
+            <div class="banText" id="banText">账号被停用期间无法开局。点下面的按钮会退出登录并切换到另一条匿名线路（www 子域，旧 Cookie 不共享），以新访客身份继续游戏（匿名不保留账号排名与聊天）。</div>
             <button class="banFix" id="banFix" type="button">退出登录并匿名继续</button>
           </div>
           <div class="seg" id="seg">
@@ -676,8 +676,35 @@
     try { b = document.documentElement.classList.contains('isBanned') || !!document.getElementById('banNote'); } catch (e) {}
     if (b !== !!state.banned) { state.banned = b; refreshHud(); }
   }
+  // The suspension is pinned to the account *and* to host-only HttpOnly cookies of this browser
+  // (sc_ban / sc_gid on smartestcountry.com): page JavaScript can neither read nor delete them, and
+  // /api/acct/logout only clears the account cookies (__Host-sc / __Secure-scu), so signing out and
+  // reloading on the same host still looks banned. The site serves the same app on the www host and
+  // on the apex host, and host-only cookies are not shared between them, so hopping to the other
+  // host makes the server see a fresh anonymous visitor with a new device id.
+  function otherHostUrl() {
+    try {
+      const u = new URL(location.href);
+      u.hostname = location.hostname.toLowerCase() === 'www.smartestcountry.com' ? 'smartestcountry.com' : 'www.smartestcountry.com';
+      u.searchParams.set('sc_anon', '1'); // remember the hop so a second ban does not bounce for ever
+      return u.href;
+    } catch (e) { return 'https://www.smartestcountry.com/?sc_anon=1'; }
+  }
   async function fixBan() {
-    try { await fetch('/api/acct/logout', { method: 'POST', credentials: 'include' }); } catch (e) {}
+    let hopped = false;
+    try { hopped = new URLSearchParams(location.search).get('sc_anon') === '1'; } catch (e) {}
+    if (hopped) {
+      toast('当前域名仍被停用：请在浏览器里清除本站 Cookie，或开无痕窗口继续', 4200);
+      return;
+    }
+    // 1) sign the account out: the server clears __Host-sc / __Secure-scu (so the other host will not see the account either)
+    try {
+      await fetch('/api/acct/logout', {
+        method: 'POST', credentials: 'include',
+        headers: { 'content-type': 'application/json' }, body: '{}',
+      });
+    } catch (e) {}
+    // 2) clear this tab's sessionStorage and the site's localStorage keys (keep our own sc_helper_* data)
     try { sessionStorage.clear(); } catch (e) {}
     try {
       const kill = [];
@@ -687,8 +714,14 @@
       }
       for (const k of kill) localStorage.removeItem(k);
     } catch (e) {}
-    toast('已退出登录并重置设备标识，正在刷新…');
-    setTimeout(() => { try { location.reload(); } catch (e) {} }, 350);
+    // 3) hop to the other host (apex <-> www): host-only ban/device cookies are not sent there
+    const target = otherHostUrl();
+    let host = 'www.smartestcountry.com';
+    try { host = new URL(target).hostname; } catch (e) {}
+    toast('已退出登录，正在切换到另一条线路（' + host + '）…', 2400);
+    setTimeout(() => {
+      try { location.replace(target); } catch (e) { try { location.reload(); } catch (e2) {} }
+    }, 350);
   }
 
   function refreshHud() {
@@ -702,7 +735,7 @@
       if (state.banned) {
         const note = document.getElementById('banNote');
         const txt = note ? note.textContent.trim().slice(0, 160) : '';
-        ui.banText.textContent = (txt ? txt + ' ' : '') + '退出登录并重置本站设备标识后可匿名继续（匿名不保留账号排名与聊天）。';
+        ui.banText.textContent = (txt ? txt + ' ' : '') + '点按钮退出登录并切换到另一条匿名线路（www 子域，旧 Cookie 不共享）；若仍提示停用，请清除本站 Cookie 或使用无痕窗口。';
       }
     }
 

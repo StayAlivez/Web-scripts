@@ -15,7 +15,7 @@ Answer helper for quizzes on [smartestcountry.com](https://smartestcountry.com/)
 - **Auto next match**: about 1.9 s after a match ends, clicks "Play another stranger".
 - **Self-learning bank**: after each reveal the script stores question id → correct answer; ships with ~29.7k Chinese questions (general, advanced hard sets, science, history, sports, capitals) and 207 English questions; supports JSON export / import.
 - **Country display**: shows the country assigned by the server (based on your egress IP) and lets you re-check it.
-- **Suspended account helper**: when the page says the account is suspended, the panel offers a one-click "sign out and continue anonymously" button (signs out, clears the site's device identity, keeps the helper's settings and bank, then reloads).
+- **Suspended account helper**: when the page says the account is suspended, the panel offers a one-click "sign out and continue anonymously" button: it signs the account out, clears the site's local storage (keeping the helper's settings and bank), then switches to the other host (www, where the host-only ban / device cookies are not shared) and the game continues as a fresh anonymous visitor. If the other host is still suspended it tells you to clear the site's cookies or use a private window instead.
 
 ## Advanced matches & the Science quiz
 
@@ -40,6 +40,7 @@ Answer helper for quizzes on [smartestcountry.com](https://smartestcountry.com/)
 
 ## Changelog
 
+- **1.3.1** Fixed the suspended-account "sign out and continue anonymously" helper: the ban is also remembered in host-only cookies (sc_ban / sc_gid) that page JavaScript cannot remove, so signing out and reloading stayed banned; now it signs out, clears storage, then hops to the www host (host-only cookies are not shared there) with a one-hop guard and a fallback message.
 - **1.3.0** Added the Science quiz (5,273 standard + 2,509 advanced science questions; Chinese bank now 29,686); added a one-click suspended-account helper.
 - **1.2.0** Added the Advanced hard-question bank (~4,900 questions; Chinese bank now 22,417); supports advanced matches.
 - **1.1.0** Adapted to the new site version (persistent WebSocket, outline questions, math / flags / capitals categories); GM storage support; bank expanded to 19,783 Chinese + 207 English questions.
