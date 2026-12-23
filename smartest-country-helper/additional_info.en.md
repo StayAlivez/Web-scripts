@@ -13,12 +13,14 @@ Answer helper for quizzes on [smartestcountry.com](https://smartestcountry.com/)
   - `全部自动` — also guess unknown knowledge questions (longest option + random), good for unattended play.
   - Configurable 0–3 s delay with 0–220 ms random jitter.
 - **Auto next match**: about 1.9 s after a match ends, clicks "Play another stranger".
-- **Self-learning bank**: after each reveal the script stores question id → correct answer; ships with ~22.4k Chinese questions (general, advanced hard set, history, sports, capitals) and 207 English questions; supports JSON export / import.
+- **Self-learning bank**: after each reveal the script stores question id → correct answer; ships with ~29.7k Chinese questions (general, advanced hard sets, science, history, sports, capitals) and 207 English questions; supports JSON export / import.
 - **Country display**: shows the country assigned by the server (based on your egress IP) and lets you re-check it.
+- **Suspended account helper**: when the page says the account is suspended, the panel offers a one-click "sign out and continue anonymously" button (signs out, clears the site's device identity, keeps the helper's settings and bank, then reloads).
 
-## Advanced matches
+## Advanced matches & the Science quiz
 
-The site added an **Advanced** difficulty in Dec 2026 (general knowledge / flags / shapes, five hard questions, paired with other advanced players). The script works the same there: the advanced pool (~4,900 hard questions) is merged into the built-in bank, hits are answered instantly and misses are learned after the reveal.
+- **Advanced**: the site added an **Advanced** difficulty in Dec 2026 (general knowledge / flags / shapes / science, five hard questions, paired with other advanced players). The script works the same there: the advanced pools (~4,940 general, ~2,510 science) are merged into the built-in bank.
+- **Science**: a **Science** quiz was added on 2026-12-23 (20 subject prefixes such as physics, chemistry, biology, astronomy, CS, engineering, medicine, climate). The standard science pool (~5,270 questions, estimated total ~5,520) is merged into the built-in bank as well.
 
 ## Usage
 
@@ -38,6 +40,7 @@ The site added an **Advanced** difficulty in Dec 2026 (general knowledge / flags
 
 ## Changelog
 
+- **1.3.0** Added the Science quiz (5,273 standard + 2,509 advanced science questions; Chinese bank now 29,686); added a one-click suspended-account helper.
 - **1.2.0** Added the Advanced hard-question bank (~4,900 questions; Chinese bank now 22,417); supports advanced matches.
 - **1.1.0** Adapted to the new site version (persistent WebSocket, outline questions, math / flags / capitals categories); GM storage support; bank expanded to 19,783 Chinese + 207 English questions.
 - **1.0.0** First release: hints, auto answer, self-learning bank, auto next match, country display.

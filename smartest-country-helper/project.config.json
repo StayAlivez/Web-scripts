@@ -1,0 +1,57 @@
+{
+  "name": "smartest-country-helper",
+  "site": "https://smartestcountry.com/",
+  "target": {
+    "zhTextQuestions": 10000
+  },
+  "harvest": {
+    "minutes": 22,
+    "seen": 2500,
+    "modes": {
+      "gen": {
+        "mode": "",
+        "workers": 18,
+        "out": "raw_zh_gen.jsonl",
+        "label": "综合知识"
+      },
+      "sports": {
+        "mode": "sports",
+        "workers": 16,
+        "out": "raw_zh_sports.jsonl",
+        "label": "体育"
+      },
+      "history": {
+        "mode": "history",
+        "workers": 18,
+        "out": "raw_zh_history.jsonl",
+        "label": "历史"
+      },
+      "capitals": {
+        "mode": "capitals",
+        "workers": 16,
+        "out": "raw_zh_capitals.jsonl",
+        "label": "首都"
+      },
+      "gen_adv": {
+        "mode": "",
+        "adv": 1,
+        "workers": 20,
+        "out": "raw_zh_gen_adv.jsonl",
+        "label": "综合知识·进阶"
+      },
+      "science": {
+        "mode": "science",
+        "workers": 28,
+        "out": "raw_zh_science.jsonl",
+        "label": "科学"
+      },
+      "science_adv": {
+        "mode": "science",
+        "adv": 1,
+        "workers": 28,
+        "out": "raw_zh_science_adv.jsonl",
+        "label": "科学·进阶"
+      }
+    }
+  }
+}
