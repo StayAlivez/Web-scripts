@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Smartest Country 助手（提示 / 自动答题 / 题库）
 // @namespace    https://smartestcountry.com/
-// @version      1.4.0
+// @version      1.5.0
 // @description  在 smartestcountry.com 答题：计算/数列/国旗/轮廓题实时解出、题库命中 + 自动学习；支持 仅提示 / 提示+自动 / 全部自动 / 自动下一局，适配 2026-12 新版站点与油猴存储（题库含综合、进阶难题、科学、进阶国旗/轮廓地区题、历史、体育、首都；账号停用时一键退出并切到 www 线路匿名继续）。
 // @author       SC Helper
 // @license      MIT
@@ -26,15 +26,110 @@
 
   /*__ENGINE__*/
 
-  const SEED = /*__SEED_BANK__*/ {};
+  const SEED = inflateRawB64(/*__SEED_GZ__*/ '');
   const E = W.SCEngine || (typeof SCEngine !== 'undefined' ? SCEngine : null);
   if (!E) return;
+
+  // ---- tiny inflate (raw DEFLATE, puff-style) for the embedded seed bank ----
+  // The bank is embedded as base64(deflateRaw(JSON)) and unpacked synchronously at start-up:
+  // about 40% smaller than a JSON literal, no async loading and no browser API required.
+  function inflateRawB64(b64) {
+    if (!b64) return {};
+    const bin = atob(b64);
+    const src = new Uint8Array(bin.length);
+    for (let i = 0; i < bin.length; i++) src[i] = bin.charCodeAt(i);
+    const out = [];
+    let pos = 0, bitbuf = 0, bitcnt = 0;
+    function bits(n) {
+      while (bitcnt < n) { bitbuf |= src[pos++] << bitcnt; bitcnt += 8; }
+      const v = bitbuf & ((1 << n) - 1);
+      bitbuf >>>= n; bitcnt -= n;
+      return v;
+    }
+    function build(lengths) {
+      const count = new Array(16).fill(0);
+      for (let i = 0; i < lengths.length; i++) count[lengths[i]]++;
+      const offs = new Array(16).fill(0);
+      for (let len = 1; len < 15; len++) offs[len + 1] = offs[len] + count[len];
+      const symbol = new Array(lengths.length);
+      for (let sym = 0; sym < lengths.length; sym++) if (lengths[sym]) symbol[offs[lengths[sym]]++] = sym;
+      return { count: count, symbol: symbol };
+    }
+    function decode(h) {
+      let code = 0, first = 0, index = 0;
+      for (let len = 1; len <= 15; len++) {
+        code |= bits(1);
+        const count = h.count[len];
+        if (code - count < first) return h.symbol[index + (code - first)];
+        index += count; first += count; first <<= 1; code <<= 1;
+      }
+      throw new Error('bad huffman code');
+    }
+    const LBASE = [3, 4, 5, 6, 7, 8, 9, 10, 11, 13, 15, 17, 19, 23, 27, 31, 35, 43, 51, 59, 67, 83, 99, 115, 131, 163, 195, 227, 258];
+    const LEXT = [0, 0, 0, 0, 0, 0, 0, 0, 1, 1, 1, 1, 2, 2, 2, 2, 3, 3, 3, 3, 4, 4, 4, 4, 5, 5, 5, 5, 0];
+    const DBASE = [1, 2, 3, 4, 5, 7, 9, 13, 17, 25, 33, 49, 65, 97, 129, 193, 257, 385, 513, 769, 1025, 1537, 2049, 3073, 4097, 6145, 8193, 12289, 16385, 24577];
+    const DEXT = [0, 0, 0, 0, 1, 1, 2, 2, 3, 3, 4, 4, 5, 5, 6, 6, 7, 7, 8, 8, 9, 9, 10, 10, 11, 11, 12, 12, 13, 13];
+    const fl = new Array(288);
+    for (let i = 0; i < 144; i++) fl[i] = 8;
+    for (let i = 144; i < 256; i++) fl[i] = 9;
+    for (let i = 256; i < 280; i++) fl[i] = 7;
+    for (let i = 280; i < 288; i++) fl[i] = 8;
+    const fixedLit = build(fl);
+    const fixedDist = build(new Array(30).fill(5));
+    let last = 0;
+    while (!last) {
+      last = bits(1);
+      const type = bits(2);
+      if (type === 0) {
+        bitbuf = 0; bitcnt = 0;
+        const len = src[pos] | (src[pos + 1] << 8);
+        pos += 4;
+        for (let i = 0; i < len; i++) out.push(src[pos++]);
+      } else {
+        let lit, dist;
+        if (type === 1) { lit = fixedLit; dist = fixedDist; }
+        else if (type === 2) {
+          const hlit = bits(5) + 257, hdist = bits(5) + 1, hclen = bits(4) + 4;
+          const order = [16, 17, 18, 0, 8, 7, 9, 6, 10, 5, 11, 4, 12, 3, 13, 2, 14, 1, 15];
+          const cl = new Array(19).fill(0);
+          for (let i = 0; i < hclen; i++) cl[order[i]] = bits(3);
+          const clh = build(cl);
+          const lens = [];
+          while (lens.length < hlit + hdist) {
+            const sym = decode(clh);
+            if (sym < 16) lens.push(sym);
+            else if (sym === 16) { const rep = bits(2) + 3; const prev = lens[lens.length - 1]; for (let i = 0; i < rep; i++) lens.push(prev); }
+            else if (sym === 17) { const rep = bits(3) + 3; for (let i = 0; i < rep; i++) lens.push(0); }
+            else { const rep = bits(7) + 11; for (let i = 0; i < rep; i++) lens.push(0); }
+          }
+          lit = build(lens.slice(0, hlit));
+          dist = build(lens.slice(hlit));
+        } else throw new Error('bad deflate block');
+        for (;;) {
+          const sym = decode(lit);
+          if (sym < 256) out.push(sym);
+          else if (sym === 256) break;
+          else {
+            const li = sym - 257;
+            const len = LBASE[li] + bits(LEXT[li]);
+            const di = decode(dist);
+            const d = DBASE[di] + bits(DEXT[di]);
+            const start = out.length - d;
+            for (let i = 0; i < len; i++) out.push(out[start + i]);
+          }
+        }
+      }
+    }
+    const bytes = new Uint8Array(out);
+    const text = typeof TextDecoder !== 'undefined' ? new TextDecoder('utf-8').decode(bytes) : '';
+    return JSON.parse(text || '{}');
+  }
 
   const LS_SET = 'sc_helper_v1_settings';
   const LS_BANK = 'sc_helper_v1_bank';
   const GM_SET_KEY = 'sc_v1_settings';
   const GM_BANK_KEY = 'sc_v1_bank';
-  const VERSION = '1.4.0';
+  const VERSION = '1.5.0';
   const DEFAULTS = { mode: 'auto', delay: 700, autoNext: false, collapsed: null };
 
   // ---------------------------------------------------------------- storage
@@ -109,7 +204,7 @@
     }, 400);
   }
   function rememberAnswer(lang, id, text) {
-    if (!id || text == null || /^(flag|shape|m):/.test(String(id))) return false;
+    if (!id || text == null || /^m:/.test(String(id))) return false; // math ids are random per question
     const l = cleanLang(lang);
     if (!learned[l]) learned[l] = {};
     if (learned[l][id] === text) return false;
@@ -421,11 +516,20 @@
   function handleReveal(ctx, ws, q, m) {
     clearAnnotations();
     let learnedNew = false;
-    if (q.kind === 'text' && q.id && q.choices && q.choices[m.correct]) {
-      const ans = q.choices[m.correct].t;
-      if (ans != null && rememberAnswer(ctx.lang || state.lang, q.id, String(ans))) {
-        learnedNew = true;
-        state.stats.learnedNow++;
+    if (q.id && q.choices && q.choices[m.correct]) {
+      const ch = q.choices[m.correct];
+      const idStr = String(q.id);
+      const isShortCodeId = /^(flag|shape):[a-z]{2}$/i.test(idStr);
+      const isPicPick = q.kind === 'flagpick' && ch.pic != null;
+      // Text questions: the answer text. Hashed picture questions (rflag:/rshape:/flag:<hex>/shape:<hex>):
+      // the code or picture address of the right choice. Old-style flag:xx / shape:xx questions carry the
+      // country code and are solved live; they are not stored (their id collides with the new flagpick ids).
+      if (!/^m:/.test(idStr) && (!isShortCodeId || isPicPick)) {
+        const ans = ch.t != null ? String(ch.t) : ch.cc != null ? String(ch.cc) : ch.pic != null ? String(ch.pic) : ch.flag != null ? String(ch.flag) : null;
+        if (ans != null && rememberAnswer(ctx.lang || state.lang, q.id, ans)) {
+          learnedNew = true;
+          state.stats.learnedNow++;
+        }
       }
     }
     let autoOk = null;

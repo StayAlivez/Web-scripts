@@ -338,8 +338,15 @@
     const ans = bankGet(lang, q.id);
     if (!ans) return null;
     const want = keyOf(ans);
-    let i = (q.choices || []).findIndex((c) => keyOf(c && c.t) === want);
-    if (i < 0) i = (q.choices || []).findIndex((c) => { const k = keyOf(c && c.t); return k && (k.includes(want) || want.includes(k)); });
+    const choices = q.choices || [];
+    let i = choices.findIndex((c) => keyOf(c && c.t) === want);
+    if (i < 0) i = choices.findIndex((c) => { const k = keyOf(c && c.t); return k && (k.includes(want) || want.includes(k)); });
+    if (i < 0) {
+      // Hashed picture questions (flag:<hex>, shape:<hex>, flagpick with picture choices): the bank keeps
+      // the code / picture address of the right choice instead of a text.
+      const raw = String(ans).trim().toLowerCase();
+      i = choices.findIndex((c) => c && (String(c.cc || '').toLowerCase() === raw || String(c.flag || '').toLowerCase() === raw || String(c.pic || '').toLowerCase() === raw));
+    }
     if (i >= 0) return { index: i, confidence: 'bank', type: 'text', explain: `题库命中（${q.id}）` };
     return null;
   }

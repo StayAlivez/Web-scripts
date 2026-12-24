@@ -13,7 +13,7 @@ Answer helper for quizzes on [smartestcountry.com](https://smartestcountry.com/)
   - `全部自动` — also guess unknown knowledge questions (longest option + random), good for unattended play.
   - Configurable 0–3 s delay with 0–220 ms random jitter.
 - **Auto next match**: about 1.9 s after a match ends, clicks "Play another stranger".
-- **Self-learning bank**: after each reveal the script stores question id → correct answer; ships with ~29.9k Chinese questions (general, advanced hard sets, science, advanced flags/shapes region questions, history, sports, capitals) and 207 English questions; supports JSON export / import.
+- **Self-learning bank**: after each reveal the script stores question id → correct answer; ships with ~30.5k Chinese questions (general, advanced hard sets, science, advanced flags/shapes region questions, hashed flag/outline questions, "pick the flag" picture questions, history, sports, capitals) and 207 English questions; supports JSON export / import.
 - **Country display**: shows the country assigned by the server (based on your egress IP) and lets you re-check it.
 - **Suspended account helper**: when the page says the account is suspended, the panel offers a one-click "sign out and continue anonymously" button: it signs the account out, clears the site's local storage (keeping the helper's settings and bank), then switches to the other host (www, where the host-only ban / device cookies are not shared) and the game continues as a fresh anonymous visitor. If the other host is still suspended it tells you to clear the site's cookies or use a private window instead.
 
@@ -41,6 +41,7 @@ Answer helper for quizzes on [smartestcountry.com](https://smartestcountry.com/)
 
 ## Changelog
 
+- **1.5.0** Adapted to the 2026-12-24 site protocol (pic=1: flag/outline questions use hashed ids and picture addresses): added 193 hashed flag questions, 176 hashed outline questions and 183 "pick the flag" picture questions (Chinese bank now 30,463); the bank is embedded as deflate+base64 and unpacked synchronously at start-up (script size 746.9 KB → 442.1 KB).
 - **1.4.0** Added the advanced flags / shapes region-question bank (95 region flags + 126 region shapes; Chinese bank now 29,907); the solver falls back to the bank for `rflag:` / `rshape:` questions.
 - **1.3.1** Fixed the suspended-account "sign out and continue anonymously" helper: the ban is also remembered in host-only cookies (sc_ban / sc_gid) that page JavaScript cannot remove, so signing out and reloading stayed banned; now it signs out, clears storage, then hops to the www host (host-only cookies are not shared there) with a one-hop guard and a fallback message.
 - **1.3.0** Added the Science quiz (5,273 standard + 2,509 advanced science questions; Chinese bank now 29,686); added a one-click suspended-account helper.

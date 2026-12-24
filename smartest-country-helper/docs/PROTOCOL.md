@@ -117,3 +117,17 @@ wss://smartestcountry.com/ws?lang=<lang>[&mode=<mode>][&c=3]
 - 多节点（Clash Verge / verge-mihomo 1.19.35）：`clash-verge.yaml` 的 `external-controller` 为空、无 TCP 控制口；实际控制口是 named pipe `\\.\pipe\verge-mihomo-production-<hash>`（yaml 里写 `sidecar-release`，需替换为 `production`）。HTTP over pipe 调 `/proxies`、`PUT /proxies/一元机场 {name}` 切换节点；「一元机场」组 18 个节点 = 9 地区 × 小/大萝莉，同地区两者出口 IP 相同（大萝莉轮次 0 局）。工具：`harvest/mihomo-pipe.mjs` + `harvest/rotate.mjs`（每节点 48 秒两模式各 60 局，结束恢复原节点）。
 - 结果：`rflag` 95 道、`rshape` 126 道（9 个不同出口 IP 各 60 局/模式，除首个 IP +5 外全部 +0 → 两池见底）。`raw_zh_flags_adv.jsonl` 5,786 行、`raw_zh_shapes_adv.jsonl` 7,877 行。
 - 采集命令：`node harvest/harvest.mjs --lang zh --mode flags --adv 1 --workers 64 --minutes 10 --seen 2500 --out data/raw/raw_zh_flags_adv.jsonl`（shapes 同理）；或 `node harvest/rotate.mjs`。
+
+## 12. pic=1 新协议与哈希题（2026-12-24 晚）
+
+- 触发：页面 WS 改为 `/ws?lang=..&c=4&pic=1`（app.js 的 `okPic` 只接受 `/regions/(flags|shapes)/<hex>.(png|svg)`）。不带 `pic=1` 时服务器仍按旧格式下发（`flag:'xx'`、`shape:'xx'` 带国家代码），所以旧采集器抓不到哈希题。
+- 新格式题型：
+  - `flag:<10hex>`，`kind:'flag'`，`pic:'/regions/flags/<hex>.svg'`，choices `{cc:'xx'}` → 看旗选国名，答案 = 正确选项的 cc。
+  - `shape:<10hex>`，`kind:'shape'`，`pic:'/regions/shapes/<hex>.svg'`，choices `{cc:'xx'}` → 看轮廓选国名，答案 = cc。
+  - `flagpick`：`id:'flag:<cc>'`，`cc` 仍在题干，choices `{pic:'/regions/flags/<hex>.svg'}` → 看国名选旗，答案 = 正确选项的 pic 路径（同一国家旗 pic 固定）。
+  - 地区题 `rflag:<8hex>` / `rshape:<8hex>`：id、`sub`、`of`、choices `{t}` 与旧格式一致（1.4.0 的 95/126 题库直接兼容），另带 `pic:'/regions/flags/<8hex>.png'`。
+- general 模式已是混合模式：每局 5 题 = text + 旗帜题（flag / flagpick）+ text + 数学题 + text；`raw_zh_gen2.jsonl` 346 行验证。
+- 引擎改动：`solve()` 对 flag/flagpick/shape 先走 `solveFlag/solveShape`，无解时回退 `solveText`：题库答案可为文本（t）、国家代码（cc）、旗帜代码（flag）或图片地址（pic），`solveText` 依次按 t、cc/flag/pic 匹配。`rememberAnswer` 改为排除 `m:`（数学）与旧格式短 id（`flag:xx`/`shape:xx`），哈希题与新格式 flagpick（pic）答完自动学习（存 t/cc/pic）。
+- 题库规则（buildBank）：text→t；`rflag:/rshape:`→t；`flagpick` 且 choices[correct].pic→pic；`flag:<hex>` / `shape:<hex>`→cc；旧格式 `flag:xx`/`shape:xx` 跳过（引擎直接解，且 id 与新 flagpick 冲突）。
+- 采集结果（64 并发 flags 3 轮、shapes 2 轮）：`raw_zh_flags2.jsonl` 2,865 行 → 193 道 `flag:<hex>` + 183 道 `flagpick`；`raw_zh_shapes2.jsonl` 2,023 行 → 176 道 `shape:<hex>`；两池均饱和（后续轮次 +0）。
+- 体积压缩（v1.5.0）：题库改为 `base64(deflateRaw(JSON))` 内嵌（base64 按 1800 字符分块拼接），模板内置 puff 风格 inflate `inflateRawB64` 同步解压；成品 764,872 → 452,758 字节（-41%）。

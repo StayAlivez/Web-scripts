@@ -10,6 +10,7 @@ for (let i = 0; i < args.length; i += 2) opt[args[i].replace(/^--/, '')] = args[
 const LANG = opt.lang || 'zh';
 const MODE = opt.mode || ''; // '', sports, history, capitals, math, flags, shapes
 const ADV = opt.adv === '1' || opt.adv === 'true'; // advanced (hard) matches: play.adv=1, general/flags/shapes only
+const PIC = opt.pic === '1' || opt.pic === 'true'; // Dec-24 protocol: page connects with c=4&pic=1 and gets hashed picture ids + pic paths
 const WORKERS = Math.max(1, +(opt.workers || 4));
 const LIMIT = +(opt.matches || 0); // total matches across workers, 0 = unlimited
 const MINUTES = +(opt.minutes || 0); // time limit, 0 = unlimited
@@ -34,7 +35,8 @@ const seenText = new Set(); // text ids already answered (for the `seen` list)
 // are the target of the advanced flags/shapes harvest and go into the `seen` list too (country flags/shapes
 // flag:xx / shape:xx are recognised live by the solver and must NOT be sent as seen — they are part of every match).
 const seenR = new Set();
-const isRegionId = (id) => /^r(flag|shape):/.test(String(id || ''));
+// hashed picture ids: region questions (rflag:/rshape:) and the Dec-24 hashed country questions (flag:<hex>, shape:<hex>)
+const isRegionId = (id) => /^(r(flag|shape)|flag|shape):[0-9a-f]{6,}$/.test(String(id || ''));
 let knownRows = 0;
 const seenAll = new Set(); // every id we have seen, to count uniques
 function loadKnown() {
@@ -100,7 +102,7 @@ function rowOf(q, r) {
   return {
     id: q.id == null ? null : q.id, kind: q.kind, cat: q.cat || null,
     q: q.text || q.prompt || null, cc: q.cc || null, flag: q.flag || null, shape: q.shape || null,
-    sub: q.sub || null, of: q.of || null,
+    sub: q.sub || null, of: q.of || null, pic: q.pic || null,
     qk: q.qk || null, args: q.args || null, choices: q.choices, correct: r.correct,
     lang: LANG, mode: MODE, ...(ADV ? { adv: 1 } : {}), at: Date.now(),
   };
@@ -112,7 +114,7 @@ function stop() { stopping = true; }
 
 async function runSocket(wid) {
   return new Promise((resolve) => {
-    const url = `${BASE_WS}?lang=${LANG}${MODE ? '&mode=' + MODE : ''}&c=3`;
+    const url = `${BASE_WS}?lang=${LANG}${MODE ? '&mode=' + MODE : ''}${PIC ? '&c=4&pic=1' : '&c=3'}`;
     let ws;
     try { ws = new WebSocket(url); } catch (e) { totalErrors++; return resolve(); }
     let done = false, cur = null, gotHi = false, closed = false, playing = false, queuedAt = 0;

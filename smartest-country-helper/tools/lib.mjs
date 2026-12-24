@@ -78,19 +78,32 @@ export function readRawRows() {
 export function buildBank(rows) {
   const bank = {}; // lang -> {id: answer}
   const conflicts = [];
-  const isRegionId = (id) => /^r(flag|shape):/.test(String(id || ''));
+  // What goes into the bank (everything else is solved live by the engine):
+  //   text questions                 -> the answer text
+  //   rflag:<hex> / rshape:<hex>     -> region flag / region outline (advanced flags/shapes): the place name
+  //   flagpick with picture choices  -> id flag:<cc> (Dec-24 pic=1 protocol): the picture address of the right flag
+  //   flag:<hex>  (hashed)           -> "which country's flag is this?": the country code (choices[i].cc)
+  //   shape:<hex> (hashed)           -> "which country's outline is this?": the country code (choices[i].cc)
+  // Plain flag:xx / shape:xx questions of the old protocol carry the country code in the question and are
+  // solved by solveFlag/solveShape, so they are skipped here (and never conflict with the flagpick rows).
+  const isHash = (id) => /^[0-9a-f]{6,}$/.test(id);
   for (const r of rows) {
     if (!r.id) continue;
-    // Text questions + region flag / region shape questions (rflag:<hex>, rshape:<hex>): the latter are
-    // image questions whose text answer (a state / province name) is only knowable from the bank.
-    if (r.kind !== 'text' && !isRegionId(r.id)) continue;
+    const id = String(r.id);
     const lang = r.lang || 'zh';
-    const ans = r.choices && r.choices[r.correct] && r.choices[r.correct].t;
+    const ch = r.choices && r.choices[r.correct];
+    if (!ch) continue;
+    let ans = null;
+    if (r.kind === 'text') ans = ch.t != null ? ch.t : null;
+    else if (/^r(flag|shape):/.test(id) && isHash(id.slice(id.indexOf(':') + 1))) ans = ch.t != null ? ch.t : null;
+    else if (r.kind === 'flagpick' && ch.pic != null) ans = ch.pic;
+    else if (r.kind === 'flag' && /^flag:/.test(id) && isHash(id.slice(5))) ans = ch.cc != null ? ch.cc : (ch.t != null ? ch.t : null);
+    else if (r.kind === 'shape' && /^shape:/.test(id) && isHash(id.slice(6))) ans = ch.cc != null ? ch.cc : (ch.t != null ? ch.t : null);
     if (ans == null) continue;
     if (!bank[lang]) bank[lang] = {};
-    const prev = bank[lang][r.id];
-    if (prev != null && prev !== ans) { conflicts.push({ id: r.id, lang, prev, ans }); continue; }
-    bank[lang][r.id] = String(ans);
+    const prev = bank[lang][id];
+    if (prev != null && prev !== ans) { conflicts.push({ id, lang, prev, ans }); continue; }
+    bank[lang][id] = String(ans);
   }
   return { bank, conflicts };
 }
@@ -119,7 +132,7 @@ export function analyzeCoverage(rows, config) {
     const L = byLang[lang];
     L.rows++;
     L.kinds[r.kind] = (L.kinds[r.kind] || 0) + 1;
-    const isBank = r.kind === 'text' || /^r(flag|shape):/.test(String(r.id || ''));
+    const isBank = r.kind === 'text' || (r.kind !== 'math' && /^[a-z]+:[0-9a-f]{6,}$/.test(String(r.id || '')));
     if (!isBank || !r.id) continue;
     L.textRows++;
     const mode = r.adv ? (((r.mode || 'gen')) + '_adv') : (r.mode || ''); // advanced (hard) matches are tracked as their own pool per quiz
