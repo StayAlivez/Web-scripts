@@ -104,3 +104,16 @@ wss://smartestcountry.com/ws?lang=<lang>[&mode=<mode>][&c=3]
 - Cookie 清单（Chrome 网络服务内存里实测，均 host-only、无 Domain）：`sc_gid`（设备标识，90 天）、`sc_ban`（停用状态）、`sc_pass`（Turnstile 通过标记，24h）、`g_state`（Google One Tap）；账号 Cookie 为 `__Host-sc`（host-only）与 `__Secure-scu`（Domain=smartestcountry.com）。`/api/acct/logout` 的响应只 `Set-Cookie` 清除 `__Host-sc` 与 `__Secure-scu`，不碰 `sc_ban` / `sc_gid`；且页面 JS 不引用 `sc_ban`（HttpOnly，`document.cookie` 删不掉）。
 - 所以停用后仅「退出登录 + 同域刷新」仍会被 `sc_ban` / `sc_gid` 判为停用（v1.3.0 的 bug）。匿名 WS（不带任何 Cookie）实测正常匹配、答题，说明不是 IP 封禁。
 - 双域名：`smartestcountry.com` 与 `www.smartestcountry.com` 跑同一套应用（首页 200、`/api/me` 各自下发新的 `sc_gid`、`wss://www.smartestcountry.com/ws` 匿名 `hi` 无 ban 并可匹配答题）。host-only Cookie 不跨这两个域名共享；`www` 上 `account.js` 的 `across()` 会带 `credentials:'include'` 去主域问一次 `/api/acct/me` 判断是否登录。v1.3.1 的「退出登录并匿名继续」= `POST /api/acct/logout`（账号 Cookie 失效）+ 清 `sessionStorage` 与本站 `localStorage`（保留 `sc_helper_*`）+ 跳到另一域名（带 `?sc_anon=1` 标记，只换一次；再停用则提示清站点 Cookie 或开无痕）。
+
+## 11. 进阶国旗 / 轮廓（flags_adv / shapes_adv，2026-12-24 探测）
+
+- 协议：WS 仍是 `?lang=zh&mode=flags|shapes&c=3`，`play` 带 `adv: 1`。站点 12-24 改版后页面 WS 加 `&pic=1`、`a` 带 `cid/f/p/qn` 等，但采集器发 `{type:'a', i, c, ms}` 仍被接受。
+- 题目结构：每局 5 题 = 3 道国家题 + 2 道地区题：
+  - 国家题：`flag:xx`（`kind:'flag'`，`flag:'xx'`，看旗选国名）或 `flagpick`（`cc:'xx'`，看国名选旗）；轮廓为 `shape:xx`（`shape:'xx'`）。引擎 `solveFlag` / `solveShape` 直接识别，不进题库。
+  - 地区题：`rflag:<8位hex>`（`kind:'flag'`，`flag:null`，`sub:'province'|'state'|…`，`of:'<国家cc>'`，choices 为 `{t:'地名'}`）与 `rshape:<8位hex>`（`kind:'shape'`，`shape:null`，`sub`/`of` 同上）。图片是州/省旗或轮廓，答案只能靠题库；id 是随机 hex（无数字区间）。
+- 引擎：`solve()` 对 flag/shape 先走 `solveFlag` / `solveShape`，无解时回退 `solveText` 按 id 查题库（`rflag:` / `rshape:` 命中）；`rememberAnswer` 不排除 `rflag:` / `rshape:`，答完自动学。
+- `seen` 对 `rflag:` / `rshape:` 生效（实测 3 个已知 id 被排除，新轮次不再出现）；只把 `r*` 题号放进 seen，不要放 `flag:xx` / `shape:xx`（否则国家题被排除）。r 题号 14 字符，受 19950 字符上限约束一次最多约 1330 个 → 池子更大时每次随机子集（`seenStr()` 洗牌采样）。
+- 并发与限流（实测）：单 IP 640 并发前 40 秒约 60 局，随后同 IP 连接在队列挂起（48 秒 0 局）；换出口 IP 立即恢复 60 局/48 秒（两模式各 60 局 → ≈120 局/分/IP）。每出口最优 ≈ 64–96 并发 × 48 秒。直连（CN）与代理（7897）可并行叠加。
+- 多节点（Clash Verge / verge-mihomo 1.19.35）：`clash-verge.yaml` 的 `external-controller` 为空、无 TCP 控制口；实际控制口是 named pipe `\\.\pipe\verge-mihomo-production-<hash>`（yaml 里写 `sidecar-release`，需替换为 `production`）。HTTP over pipe 调 `/proxies`、`PUT /proxies/一元机场 {name}` 切换节点；「一元机场」组 18 个节点 = 9 地区 × 小/大萝莉，同地区两者出口 IP 相同（大萝莉轮次 0 局）。工具：`harvest/mihomo-pipe.mjs` + `harvest/rotate.mjs`（每节点 48 秒两模式各 60 局，结束恢复原节点）。
+- 结果：`rflag` 95 道、`rshape` 126 道（9 个不同出口 IP 各 60 局/模式，除首个 IP +5 外全部 +0 → 两池见底）。`raw_zh_flags_adv.jsonl` 5,786 行、`raw_zh_shapes_adv.jsonl` 7,877 行。
+- 采集命令：`node harvest/harvest.mjs --lang zh --mode flags --adv 1 --workers 64 --minutes 10 --seen 2500 --out data/raw/raw_zh_flags_adv.jsonl`（shapes 同理）；或 `node harvest/rotate.mjs`。

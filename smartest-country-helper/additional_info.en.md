@@ -13,7 +13,7 @@ Answer helper for quizzes on [smartestcountry.com](https://smartestcountry.com/)
   - `全部自动` — also guess unknown knowledge questions (longest option + random), good for unattended play.
   - Configurable 0–3 s delay with 0–220 ms random jitter.
 - **Auto next match**: about 1.9 s after a match ends, clicks "Play another stranger".
-- **Self-learning bank**: after each reveal the script stores question id → correct answer; ships with ~29.7k Chinese questions (general, advanced hard sets, science, history, sports, capitals) and 207 English questions; supports JSON export / import.
+- **Self-learning bank**: after each reveal the script stores question id → correct answer; ships with ~29.9k Chinese questions (general, advanced hard sets, science, advanced flags/shapes region questions, history, sports, capitals) and 207 English questions; supports JSON export / import.
 - **Country display**: shows the country assigned by the server (based on your egress IP) and lets you re-check it.
 - **Suspended account helper**: when the page says the account is suspended, the panel offers a one-click "sign out and continue anonymously" button: it signs the account out, clears the site's local storage (keeping the helper's settings and bank), then switches to the other host (www, where the host-only ban / device cookies are not shared) and the game continues as a fresh anonymous visitor. If the other host is still suspended it tells you to clear the site's cookies or use a private window instead.
 
@@ -21,6 +21,7 @@ Answer helper for quizzes on [smartestcountry.com](https://smartestcountry.com/)
 
 - **Advanced**: the site added an **Advanced** difficulty in Dec 2026 (general knowledge / flags / shapes / science, five hard questions, paired with other advanced players). The script works the same there: the advanced pools (~4,940 general, ~2,510 science) are merged into the built-in bank.
 - **Science**: a **Science** quiz was added on 2026-12-23 (20 subject prefixes such as physics, chemistry, biology, astronomy, CS, engineering, medicine, climate). The standard science pool (~5,270 questions, estimated total ~5,520) is merged into the built-in bank as well.
+- **Advanced flags / shapes**: region questions of the advanced flags quiz (95 state/province flags, `rflag:`) and the advanced shapes quiz (126 region outlines, `rshape:`) were added on 2026-12-24. The first three questions are still countries (recognised live by the solver); the last two are regions answered from the built-in bank, and misses are learned after the reveal.
 
 ## Usage
 
@@ -40,6 +41,7 @@ Answer helper for quizzes on [smartestcountry.com](https://smartestcountry.com/)
 
 ## Changelog
 
+- **1.4.0** Added the advanced flags / shapes region-question bank (95 region flags + 126 region shapes; Chinese bank now 29,907); the solver falls back to the bank for `rflag:` / `rshape:` questions.
 - **1.3.1** Fixed the suspended-account "sign out and continue anonymously" helper: the ban is also remembered in host-only cookies (sc_ban / sc_gid) that page JavaScript cannot remove, so signing out and reloading stayed banned; now it signs out, clears storage, then hops to the www host (host-only cookies are not shared there) with a one-hop guard and a fallback message.
 - **1.3.0** Added the Science quiz (5,273 standard + 2,509 advanced science questions; Chinese bank now 29,686); added a one-click suspended-account helper.
 - **1.2.0** Added the Advanced hard-question bank (~4,900 questions; Chinese bank now 22,417); supports advanced matches.

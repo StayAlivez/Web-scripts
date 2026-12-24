@@ -1,8 +1,8 @@
 // ==UserScript==
 // @name         Smartest Country 助手（提示 / 自动答题 / 题库）
 // @namespace    https://smartestcountry.com/
-// @version      1.3.1
-// @description  在 smartestcountry.com 答题：计算/数列/国旗/轮廓题实时解出、题库命中 + 自动学习；支持 仅提示 / 提示+自动 / 全部自动 / 自动下一局，适配 2026-12 新版站点与油猴存储（题库含综合、进阶难题、科学、历史、体育、首都；账号停用时一键退出并切到 www 线路匿名继续）。
+// @version      1.4.0
+// @description  在 smartestcountry.com 答题：计算/数列/国旗/轮廓题实时解出、题库命中 + 自动学习；支持 仅提示 / 提示+自动 / 全部自动 / 自动下一局，适配 2026-12 新版站点与油猴存储（题库含综合、进阶难题、科学、进阶国旗/轮廓地区题、历史、体育、首都；账号停用时一键退出并切到 www 线路匿名继续）。
 // @author       SC Helper
 // @license      MIT
 // @match        https://smartestcountry.com/*
@@ -34,7 +34,7 @@
   const LS_BANK = 'sc_helper_v1_bank';
   const GM_SET_KEY = 'sc_v1_settings';
   const GM_BANK_KEY = 'sc_v1_bank';
-  const VERSION = '1.3.1';
+  const VERSION = '1.4.0';
   const DEFAULTS = { mode: 'auto', delay: 700, autoNext: false, collapsed: null };
 
   // ---------------------------------------------------------------- storage
@@ -120,7 +120,7 @@
   }
 
   // ---------------------------------------------------------------- helpers
-  const MODE_NAME = { '': '综合知识', sports: '体育', history: '历史', math: '数学', flags: '国旗', shapes: '轮廓', capitals: '首都' };
+  const MODE_NAME = { '': '综合知识', sports: '体育', history: '历史', math: '数学', flags: '国旗', shapes: '轮廓', capitals: '首都', science: '科学' };
   const KIND_NAME = { text: '知识题', flag: '国旗题', flagpick: '国旗题', shape: '轮廓题', math: '计算题' };
   const LETTERS = ['A', 'B', 'C', 'D', 'E', 'F'];
   function flagEmoji(cc) {

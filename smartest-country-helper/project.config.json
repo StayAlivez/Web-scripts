@@ -51,6 +51,32 @@
         "workers": 28,
         "out": "raw_zh_science_adv.jsonl",
         "label": "科学·进阶"
+      },
+      "flags": {
+        "mode": "flags",
+        "workers": 16,
+        "out": "raw_zh_flags.jsonl",
+        "label": "国旗"
+      },
+      "flags_adv": {
+        "mode": "flags",
+        "adv": 1,
+        "workers": 320,
+        "out": "raw_zh_flags_adv.jsonl",
+        "label": "国旗·进阶"
+      },
+      "shapes": {
+        "mode": "shapes",
+        "workers": 8,
+        "out": "raw_zh_shapes.jsonl",
+        "label": "轮廓"
+      },
+      "shapes_adv": {
+        "mode": "shapes",
+        "adv": 1,
+        "workers": 320,
+        "out": "raw_zh_shapes_adv.jsonl",
+        "label": "轮廓·进阶"
       }
     }
   }

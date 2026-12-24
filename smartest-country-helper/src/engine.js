@@ -357,6 +357,13 @@
     else if (q.kind === 'shape') r = solveShape(q);
     else if (q.kind === 'math') r = solveMath(q);
     else r = solveText(q, lang, bankGet);
+    if ((!r || r.index == null) && (q.kind === 'flag' || q.kind === 'flagpick' || q.kind === 'shape')) {
+      // Region flags / region shapes (advanced flags & shapes; ids rflag:<hex>, rshape:<hex>): the question
+      // carries no country code (flag/shape is null), the picture is a state/province flag or outline and the
+      // choices are place names. Their answer lives in the bank under the question id.
+      const b = solveText(q, lang, bankGet);
+      if (b && b.index != null) r = Object.assign({}, b, { type: q.kind });
+    }
     if (r && r.index != null && r.index >= 0 && r.index < q.choices.length) return Object.assign({ type: q.kind || 'text' }, r);
     return { index: null, confidence: null, type: q.kind || 'text', explain: '' };
   }

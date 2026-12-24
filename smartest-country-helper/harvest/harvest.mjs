@@ -29,6 +29,12 @@ const deadline = MINUTES > 0 ? t0 + MINUTES * 60000 : Infinity;
 
 // ---- shared state ----
 const seenText = new Set(); // text ids already answered (for the `seen` list)
+// Region flags / region shapes (rflag:<hex>, rshape:<hex>): the two state/province questions at the end of
+// every advanced flags/shapes match. Their answers are text names and can only come from the bank, so they
+// are the target of the advanced flags/shapes harvest and go into the `seen` list too (country flags/shapes
+// flag:xx / shape:xx are recognised live by the solver and must NOT be sent as seen — they are part of every match).
+const seenR = new Set();
+const isRegionId = (id) => /^r(flag|shape):/.test(String(id || ''));
 let knownRows = 0;
 const seenAll = new Set(); // every id we have seen, to count uniques
 function loadKnown() {
@@ -40,6 +46,7 @@ function loadKnown() {
       knownRows++;
       if (r.id) seenAll.add(r.id);
       if (r.kind === 'text' && r.id) seenText.add(r.id);
+      if (r.id && isRegionId(r.id)) seenR.add(r.id);
     } catch {}
   }
 }
@@ -50,7 +57,7 @@ for (const extra of String(opt.known || '').split(',').filter(Boolean)) {
     if (!fs.existsSync(extra)) continue;
     for (const l of fs.readFileSync(extra, 'utf8').split('\n')) {
       if (!l.trim()) continue;
-      try { const r = JSON.parse(l); if (r.kind === 'text' && r.id) seenText.add(r.id); } catch {}
+      try { const r = JSON.parse(l); if (r.kind === 'text' && r.id) seenText.add(r.id); if (r.id && isRegionId(r.id)) seenR.add(r.id); } catch {}
     }
   } catch (e) {}
 }
@@ -66,17 +73,24 @@ function progress(force) {
   lastLog = now;
   const el = ((now - t0) / 1000).toFixed(0);
   const rate = totalRows / Math.max(1, (now - t0) / 60000);
-  if (!QUIET) process.stdout.write(`rows=+${totalRows} uniq=${seenText.size} (+${totalNew}) matches=${totalMatches} err=${totalErrors} ${rate.toFixed(0)}r/min ${el}s kinds=${JSON.stringify(kindCount)}\n`);
+  if (!QUIET) process.stdout.write(`rows=+${totalRows} uniq=${seenText.size}${seenR.size ? '+r' + seenR.size : ''} (+${totalNew}) matches=${totalMatches} err=${totalErrors} ${rate.toFixed(0)}r/min ${el}s kinds=${JSON.stringify(kindCount)}\n`);
 }
 
 function seenStr() {
-  // Newest ids first, capped by both count and characters so the server never drops the list.
-  const arr = [...seenText];
+  // Ids to ask the server to skip. Capped by count (<=2500) and characters (<=19950; more is ignored as a whole).
+  // Region ids are long (rflag:xxxxxxxx = 14 chars -> ~1330 fit), so when the pool does not fit we send a fresh
+  // random subset each match instead of always the newest ids: the capture-recapture estimate still holds and
+  // coverage of the pool stays even.
+  const all = [];
+  for (const id of seenR) all.push(id);
+  for (const id of seenText) all.push(id);
+  if (!all.length) return '';
+  for (let i = all.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); const t = all[i]; all[i] = all[j]; all[j] = t; }
   const out = [];
   let len = 0;
-  for (let i = arr.length - 1; i >= 0 && out.length < MAX_SEEN; i--) {
-    const id = arr[i];
-    if (len + id.length + 1 > MAX_SEEN_CHARS) break;
+  for (const id of all) {
+    if (out.length >= MAX_SEEN) break;
+    if (len + id.length + 1 > MAX_SEEN_CHARS) continue; // skip ones that no longer fit; shorter ids may still fit
     out.push(id); len += id.length + 1;
   }
   return out.join(',');
@@ -86,6 +100,7 @@ function rowOf(q, r) {
   return {
     id: q.id == null ? null : q.id, kind: q.kind, cat: q.cat || null,
     q: q.text || q.prompt || null, cc: q.cc || null, flag: q.flag || null, shape: q.shape || null,
+    sub: q.sub || null, of: q.of || null,
     qk: q.qk || null, args: q.args || null, choices: q.choices, correct: r.correct,
     lang: LANG, mode: MODE, ...(ADV ? { adv: 1 } : {}), at: Date.now(),
   };
@@ -169,6 +184,9 @@ async function runSocket(wid) {
             if (row.kind === 'text' && row.id) {
               if (!seenText.has(row.id)) { totalNew++; seenText.add(row.id); }
             }
+            if (row.id && isRegionId(row.id)) {
+              if (!seenR.has(row.id)) { totalNew++; seenR.add(row.id); }
+            }
             if (row.id) seenAll.add(row.id);
           } catch (err) { totalErrors++; }
           progress(false);
@@ -231,5 +249,5 @@ if (MINUTES > 0) {
 const workers = Array.from({ length: WORKERS }, (_, i) => worker(i));
 await Promise.all(workers);
 progress(true);
-if (!QUIET) process.stdout.write(`DONE rows=+${totalRows} uniqText=${seenText.size} (+${totalNew}) matches=${totalMatches} errors=${totalErrors} opps=${JSON.stringify(oppCount)} elapsed=${((Date.now() - t0) / 1000).toFixed(0)}s\n`);
+if (!QUIET) process.stdout.write(`DONE rows=+${totalRows} uniqText=${seenText.size}${seenR.size ? ' uniqR=' + seenR.size : ''} (+${totalNew}) matches=${totalMatches} errors=${totalErrors} opps=${JSON.stringify(oppCount)} elapsed=${((Date.now() - t0) / 1000).toFixed(0)}s\n`);
 process.exit(0);

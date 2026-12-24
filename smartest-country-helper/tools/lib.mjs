@@ -78,8 +78,12 @@ export function readRawRows() {
 export function buildBank(rows) {
   const bank = {}; // lang -> {id: answer}
   const conflicts = [];
+  const isRegionId = (id) => /^r(flag|shape):/.test(String(id || ''));
   for (const r of rows) {
-    if (r.kind !== 'text' || !r.id) continue;
+    if (!r.id) continue;
+    // Text questions + region flag / region shape questions (rflag:<hex>, rshape:<hex>): the latter are
+    // image questions whose text answer (a state / province name) is only knowable from the bank.
+    if (r.kind !== 'text' && !isRegionId(r.id)) continue;
     const lang = r.lang || 'zh';
     const ans = r.choices && r.choices[r.correct] && r.choices[r.correct].t;
     if (ans == null) continue;
@@ -115,7 +119,8 @@ export function analyzeCoverage(rows, config) {
     const L = byLang[lang];
     L.rows++;
     L.kinds[r.kind] = (L.kinds[r.kind] || 0) + 1;
-    if (r.kind !== 'text' || !r.id) continue;
+    const isBank = r.kind === 'text' || /^r(flag|shape):/.test(String(r.id || ''));
+    if (!isBank || !r.id) continue;
     L.textRows++;
     const mode = r.adv ? (((r.mode || 'gen')) + '_adv') : (r.mode || ''); // advanced (hard) matches are tracked as their own pool per quiz
     if (!L.modes[mode]) L.modes[mode] = { rows: 0, ids: new Set(), prefixes: {}, list: [] };
@@ -193,7 +198,10 @@ export function analyzeCoverage(rows, config) {
       }
       // A pool whose recent window (>=120 rows) produced no new question at all is treated as exhausted:/n      // the capture-recapture formula degenerates at p = 0 (falls back to the loose range upper bound).
       const saturated = !!(recentRows >= 120 && recentNewRate === 0 && list.length >= 500);
-      const estTotal = saturated ? unique : (estCapture != null ? Math.max(unique, Math.min(rangeUpper, estCapture)) : rangeUpper);
+      // Pools with random hex ids (rflag:/rshape:) have no numeric range bound (rangeUpper = 0); there the
+      // capture-recapture estimate is used directly without clamping to a range upper bound.
+      const bound = rangeUpper > 0 ? rangeUpper : Infinity;
+      const estTotal = saturated ? unique : (estCapture != null ? Math.max(unique, Math.min(bound, estCapture)) : (rangeUpper || unique));
       modes[mode] = {
         unique, rows: M.rows, dupRate: M.rows ? +((1 - unique / M.rows) * 100).toFixed(1) : 0,
         estTotal, estCapture, rangeUpper, saturated, estMissing: Math.max(0, estTotal - unique),
