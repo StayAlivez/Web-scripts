@@ -267,10 +267,208 @@
     return null;
   }
 
+  // ---------- advanced math (Dec-25 hard math pool) ----------
+  // New templates seen in the advanced math quiz:
+  //   "280 mod 13 = ?"                     -> remainder
+  //   "∛2744 = ?"                          -> cube root
+  //   "log₂(32) + log₂(128) = ?"           -> log expression (sum / product)
+  //   "f(x) = 2x² + 6x + 9,  f(7) = ?"     -> polynomial evaluation
+  //   "3x² − 18 = 225  (x > 0)"            -> quadratic (qk 'x')
+  //   "x + y = 23, 3x + y = 43 ⇒ x = ?"    -> 2x2 linear system (qk 'x')
+  //   "3 + 5 + 7 + … + 21 = ?"             -> arithmetic series sum
+  const SUBS = (s) => String(s).replace(/[₀-₉]/g, (c) => String.fromCharCode(48 + c.charCodeAt(0) - 0x2080));
+
+  function parseLinSide(src) {
+    const s = String(src || '').replace(/\s+/g, '');
+    if (!s) return null;
+    let i = 0, a = 0, b = 0, k = 0;
+    while (i < s.length) {
+      let sign = 1;
+      if (s[i] === '+') i++;
+      else if (s[i] === '-' || s[i] === '−' || s[i] === '–') { sign = -1; i++; }
+      let j = i;
+      while (j < s.length && /[0-9.]/.test(s[j])) j++;
+      const numStr = s.slice(i, j);
+      if (j < s.length && (s[j] === 'x' || s[j] === 'X' || s[j] === 'y' || s[j] === 'Y')) {
+        const v = numStr ? parseFloat(numStr) : 1;
+        if (s[j] === 'x' || s[j] === 'X') a += sign * v; else b += sign * v;
+        i = j + 1;
+      } else if (numStr) {
+        k += sign * parseFloat(numStr);
+        i = j;
+      } else return null;
+    }
+    return { a, b, k };
+  }
+
+  function solveLinearSystem(prompt, askChar) {
+    const eqs = [];
+    const body = String(prompt).replace(/(?:⇒|=>)[\s\S]*$/, '');
+    for (const part of body.split(/[,;]/)) {
+      const q = part.split('=');
+      if (q.length !== 2) continue;
+      const L = parseLinSide(q[0]), R = parseLinSide(q[1]);
+      if (!L || !R) return null;
+      eqs.push({ a: L.a - R.a, b: L.b - R.b, c: R.k - L.k });
+    }
+    if (eqs.length < 2) return null;
+    const E1 = eqs[0], E2 = eqs[1];
+    const det = E1.a * E2.b - E2.a * E1.b;
+    if (Math.abs(det) < 1e-12) return null;
+    const x = (E1.c * E2.b - E2.c * E1.b) / det;
+    const y = (E1.a * E2.c - E2.a * E1.c) / det;
+    return (askChar === 'y') ? y : x;
+  }
+
+  function solveMathAdvanced(q, choices, qk, prompt) {
+    // modular arithmetic: "280 mod 13 = ?"
+    let m = /^\s*(-?\d+(?:[.,]\d+)?)\s+mod\s+(-?\d+(?:[.,]\d+)?)\s*=\s*\?/i.exec(prompt);
+    if (m) {
+      const a = Number(m[1].replace(',', '.')), b = Number(m[2].replace(',', '.'));
+      if (b !== 0) {
+        const bb = Math.abs(b);
+        const r = a - bb * Math.floor(a / bb);
+        const i = matchValue(choices, r);
+        if (i >= 0) return { index: i, confidence: 'exact', type: 'math', explain: `${a} mod ${b} = ${fmt(r)}` };
+      }
+      return null;
+    }
+    // polynomial evaluation: "f(x) = 2x² + 6x + 9,  f(7) = ?"
+    m = /^\s*f\(x\)\s*=\s*(.+?),\s*f\(\s*(-?[\d.,]+)\s*\)\s*=\s*\?/i.exec(prompt);
+    if (m) {
+      const toks = tokenize(m[1]);
+      if (toks) {
+        const xv = Number(m[2].replace(',', '.'));
+        const v = evalTokens(toks, xv, false);
+        if (isFinite(v)) {
+          const i = matchValue(choices, v);
+          if (i >= 0) return { index: i, confidence: 'exact', type: 'math', explain: `f(${xv}) = ${fmt(v)}` };
+        }
+      }
+      return null;
+    }
+    // arithmetic series with ellipsis: "3 + 5 + 7 + … + 21 = ?"
+    if (/…|\.\.\./.test(prompt)) {
+      const em = /^\s*([0-9.,+\-\s]+?)\s*\+\s*(?:…|\.\.\.)\s*\+\s*(-?[0-9.,]+)\s*=\s*\?/.exec(prompt);
+      if (em) {
+        const parts = em[1].split('+').map((s) => Number(s.trim().replace(',', '.'))).filter((v) => isFinite(v));
+        const last = Number(em[2].replace(',', '.'));
+        if (parts.length >= 2) {
+          const d0 = parts[1] - parts[0];
+          const steps = (last - parts[0]) / d0;
+          const apOk = d0 !== 0 && steps > 0 && Math.abs(steps - Math.round(steps)) < 1e-9 && parts.every((v, i) => near(v, parts[0] + d0 * i));
+          if (apOk) {
+            const n = Math.round(steps) + 1;
+            const sum = n * (parts[0] + last) / 2;
+            const i = matchValue(choices, sum);
+            if (i >= 0) return { index: i, confidence: 'exact', type: 'math', explain: `等差数列 ${n} 项，和 = ${fmt(sum)}` };
+          }
+        }
+      }
+      return null;
+    }
+    // logs: "log₂(32) + log₂(128) = ?" / "log₃(9) × log₂(256) = ?"
+    if (/log\s*[_\{]?[0-9₀-₉]/i.test(prompt)) {
+      let s2 = prompt.replace(/=\s*\?.*$/, '');
+      let changed = false;
+      const rep = (mm, b, n) => {
+        const B = parseFloat(SUBS(b)), N = parseFloat(String(n).replace(',', '.'));
+        if (B > 0 && B !== 1 && N > 0) { changed = true; return String(Math.log(N) / Math.log(B)); }
+        return mm;
+      };
+      s2 = s2.replace(/log\s*[_\{]?\s*([0-9₀-₉]+)\s*\}?\s*\(\s*([0-9.,]+)\s*\)/gi, rep);
+      s2 = s2.replace(/log\s*[_\{]?\s*([0-9₀-₉]+)\s*\}?\s+([0-9.,]+)/gi, rep);
+      if (changed) {
+        const toks = tokenize(s2);
+        if (toks) {
+          const R = evalTokens(toks, 0, false);
+          if (isFinite(R)) {
+            const i = matchValue(choices, R);
+            if (i >= 0) return { index: i, confidence: 'exact', type: 'math', explain: `${norm(s2)} = ${fmt(R)}` };
+          }
+        }
+      }
+      return null;
+    }
+    // cube root: "∛2744 = ?"
+    if (prompt.indexOf('∛') >= 0) {
+      let s2 = prompt.replace(/=\s*\?.*$/, '');
+      let changed = false;
+      s2 = s2.replace(/∛\s*\(?\s*(-?[0-9.,]+)\s*\)?/g, (mm, n) => {
+        const v = Math.cbrt(Number(String(n).replace(',', '.')));
+        changed = true;
+        return String(Math.round(v * 1e9) / 1e9);
+      });
+      if (changed) {
+        const toks = tokenize(s2);
+        if (toks) {
+          const R = evalTokens(toks, 0, false);
+          if (isFinite(R)) {
+            const i = matchValue(choices, R);
+            if (i >= 0) return { index: i, confidence: 'exact', type: 'math', explain: `${norm(prompt).replace(/\s*=\s*\?\s*$/, '')} = ${fmt(R)}` };
+          }
+        }
+      }
+      return null;
+    }
+    // qk 'x' extras: 2x2 linear system and quadratic (x²) equations
+    if (qk === 'x') {
+      if ((/⇒|=>/.test(prompt)) && /y/.test(prompt)) {
+        const ask = /(?:⇒|=>)\s*([xy])\s*=\s*\?/i.exec(prompt);
+        const v = solveLinearSystem(prompt, ask ? ask[1] : 'x');
+        if (v != null && isFinite(v)) {
+          const i = matchValue(choices, v);
+          if (i >= 0) return { index: i, confidence: 'exact', type: 'math', explain: `解方程组得 ${ask ? ask[1] : 'x'} = ${fmt(v)}` };
+        }
+        return null;
+      }
+      if (/²|\^2/.test(prompt)) {
+        const cond = /x\s*([<>])\s*0/.exec(prompt);
+        const wantPos = cond ? cond[1] === '>' : null;
+        const clean = prompt.replace(/\(\s*x\s*[<>]=?\s*0\s*\)/g, '').replace(/x\s*[<>]=?\s*0/g, '');
+        const toks = tokenize(clean);
+        if (toks) {
+          const eqi = toks.findIndex((t) => t.t === '=');
+          if (eqi > 0) {
+            const L = toks.slice(0, eqi), R = toks.slice(eqi + 1).filter((t) => t.t !== '?');
+            const f = (xv) => evalTokens(L, xv, true) - evalTokens(R, xv, true);
+            const f0 = f(0), f1 = f(1), f2 = f(2);
+            if (isFinite(f0) && isFinite(f1) && isFinite(f2)) {
+              const A = (f2 - 2 * f1 + f0) / 2, B = f1 - f0 - A, C = f0;
+              const roots = [];
+              if (Math.abs(A) < 1e-9) {
+                if (Math.abs(B) > 1e-12) roots.push(-C / B);
+              } else {
+                const D = B * B - 4 * A * C;
+                if (D >= -1e-9) {
+                  const sq = Math.sqrt(Math.max(0, D));
+                  roots.push((-B + sq) / (2 * A));
+                  if (sq > 1e-9) roots.push((-B - sq) / (2 * A));
+                }
+              }
+              for (const rt of roots) {
+                if (wantPos === true && rt < -1e-9) continue;
+                if (wantPos === false && rt > 1e-9) continue;
+                let i = matchValue(choices, rt);
+                if (i < 0) i = matchValue(choices, Math.round(rt));
+                if (i >= 0) return { index: i, confidence: 'exact', type: 'math', explain: `解得 x = ${fmt(rt)}` };
+              }
+            }
+          }
+        }
+        return null;
+      }
+      return null;
+    }
+    return null;
+  }
+
   function solveMath(q) {
     const choices = q.choices || [];
     const qk = q.qk || '';
     const prompt = String(q.prompt == null ? '' : q.prompt);
+    const adv = solveMathAdvanced(q, choices, qk, prompt);
+    if (adv) return adv;
     // percent-of question: args [pct, base]
     if (qk === 'pct' && Array.isArray(q.args)) {
       const R = (Number(q.args[0]) / 100) * Number(q.args[1]);

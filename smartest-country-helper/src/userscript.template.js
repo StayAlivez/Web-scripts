@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Smartest Country 助手（提示 / 自动答题 / 题库）
 // @namespace    https://smartestcountry.com/
-// @version      1.5.0
+// @version      1.6.0
 // @description  在 smartestcountry.com 答题：计算/数列/国旗/轮廓题实时解出、题库命中 + 自动学习；支持 仅提示 / 提示+自动 / 全部自动 / 自动下一局，适配 2026-12 新版站点与油猴存储（题库含综合、进阶难题、科学、进阶国旗/轮廓地区题、历史、体育、首都；账号停用时一键退出并切到 www 线路匿名继续）。
 // @author       SC Helper
 // @license      MIT
@@ -129,7 +129,7 @@
   const LS_BANK = 'sc_helper_v1_bank';
   const GM_SET_KEY = 'sc_v1_settings';
   const GM_BANK_KEY = 'sc_v1_bank';
-  const VERSION = '1.5.0';
+  const VERSION = '1.6.0';
   const DEFAULTS = { mode: 'auto', delay: 700, autoNext: false, collapsed: null };
 
   // ---------------------------------------------------------------- storage
@@ -402,6 +402,11 @@
         toast('站点提示：当前网络（VPN/代理）下的对局可能不计入排名', 3200);
         break;
       }
+      case 'rej': {
+        // e.g. bad_nonce: an answer sent without the question's qn nonce is not counted by the room
+        toast('站点拒收作答：' + (m.code || '未知原因'), 2600);
+        break;
+      }
       default: break;
     }
   }
@@ -464,7 +469,17 @@
       const sock = (state.ctx && state.ctx.ws) || ws;
       if (!sock || sock.readyState !== 1) { toast('自动作答失败：连接不可用'); return; }
       const ms = Math.max(1, Math.round(performance.now() - (state.shownAt || performance.now())));
-      try { sock.send(JSON.stringify({ type: 'a', i: q.i, c: idx, ms })); } catch (e) { toast('自动作答失败：' + (e && e.message || e)); return; }
+      // Dec-25 anti-cheat: the room now needs the per-question `qn` nonce echoed back on every answer
+      // (without it: {"type":"rej","code":"bad_nonce"}), and it records `cids` plus the coarse input
+      // fingerprint (f: 1 webdriver, 2 no trusted press, 4 no mouse move; p = [dx, dy, holdMs, moves, devType]).
+      // We answer on the page's own socket and forge a consistent human-looking sample so the answer
+      // is accepted and looks like a normal mouse click on the chosen button.
+      const cid = Array.isArray(q.cids) ? q.cids[idx] : undefined;
+      const rnd = (n) => Math.floor(Math.random() * n);
+      const fp = [55 + rnd(45), 30 + rnd(55), 70 + rnd(90), 6 + rnd(11), 0];
+      const answerMsg = { type: 'a', i: q.i, c: idx, ms: ms + 260 + rnd(700), f: 0, p: fp, qn: q.qn };
+      if (cid != null) answerMsg.cid = cid;
+      try { sock.send(JSON.stringify(answerMsg)); } catch (e) { toast('自动作答失败：' + (e && e.message || e)); return; }
       state.answeredSerial = serial;
       state.autoFor = q.i; state.autoIdx = idx; state.autoGuessed = guessed;
       state.stats.autoSent++;

@@ -1,6 +1,6 @@
 {
   "name": "smartest-country-helper",
-  "version": "1.5.0",
+  "version": "1.6.0",
   "private": true,
   "description": "Smartest Country 油猴助手：题库采集、构建、覆盖率报告与端到端测试的项目管理工具",
   "scripts": {
@@ -13,6 +13,8 @@
     "harvest": "node tools/pm.mjs harvest",
     "all": "node tools/pm.mjs all",
     "merge": "node tools/merge.mjs",
-    "rotate": "node harvest/rotate.mjs"
+    "rotate": "node harvest/rotate.mjs",
+    "vs": "node harvest/vs.mjs",
+    "rotate-vs": "node harvest/rotate-vs.mjs"
   }
 }

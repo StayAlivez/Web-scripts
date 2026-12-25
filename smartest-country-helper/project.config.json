@@ -77,6 +77,27 @@
         "workers": 320,
         "out": "raw_zh_shapes_adv.jsonl",
         "label": "轮廓·进阶"
+      },
+      "capitals_adv": {
+        "mode": "capitals",
+        "adv": 1,
+        "workers": 8,
+        "out": "raw_zh_capitals_adv.jsonl",
+        "label": "首都·进阶"
+      },
+      "history_adv": {
+        "mode": "history",
+        "adv": 1,
+        "workers": 8,
+        "out": "raw_zh_history_adv.jsonl",
+        "label": "历史·进阶"
+      },
+      "math_adv": {
+        "mode": "math",
+        "adv": 1,
+        "workers": 8,
+        "out": "raw_zh_math_adv.jsonl",
+        "label": "数学·进阶"
       }
     }
   }

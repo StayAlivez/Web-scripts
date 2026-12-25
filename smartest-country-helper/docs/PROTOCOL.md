@@ -131,3 +131,56 @@ wss://smartestcountry.com/ws?lang=<lang>[&mode=<mode>][&c=3]
 - 题库规则（buildBank）：text→t；`rflag:/rshape:`→t；`flagpick` 且 choices[correct].pic→pic；`flag:<hex>` / `shape:<hex>`→cc；旧格式 `flag:xx`/`shape:xx` 跳过（引擎直接解，且 id 与新 flagpick 冲突）。
 - 采集结果（64 并发 flags 3 轮、shapes 2 轮）：`raw_zh_flags2.jsonl` 2,865 行 → 193 道 `flag:<hex>` + 183 道 `flagpick`；`raw_zh_shapes2.jsonl` 2,023 行 → 176 道 `shape:<hex>`；两池均饱和（后续轮次 +0）。
 - 体积压缩（v1.5.0）：题库改为 `base64(deflateRaw(JSON))` 内嵌（base64 按 1800 字符分块拼接），模板内置 puff 风格 inflate `inflateRawB64` 同步解压；成品 764,872 → 452,758 字节（-41%）。
+
+## 13. 2026-12-25 改版：全类别进阶 + qn 反作弊 + 好友房自配对（vs）
+
+- 版本指纹：`version.txt` 仍是 `d3e4351eeb1161aa`，但 `app.js` 变为 260,875 字节（12-24 约 215 KB）；`ADV` 表扩到 7 类；答题消息多了 `qn`/`cid` 校验；页面 WS 仍是 `c=4&pic=1`。
+- 参考公开分享页《探讨更高效题库获取方案》的协议观察（V1 `seen` 40KB 静默丢弃、V2 好友房自配对、V3 答题元数据可伪造、V4 `/i18n/` 穿越）；本轮把 V2+V3 用进采集器，并复核 V1 仍成立。
+
+### 13.1 全类别进阶（7 类）
+
+`const ADV = { '': 'adv', flags: 'adv_flags', shapes: 'adv_shapes', science: 'adv_science', math: 'adv_math', history: 'adv_history', capitals: 'adv_capitals' }`：新增 **数学·进阶**（`mode=math`）、**历史·进阶**（`mode=history`）、**首都·进阶**（`mode=capitals`）；`sports` 不支持进阶。协议不变：`play{seen, adv:1, vs?}`，`start` 回 `adv:1`。
+
+- **首都·进阶**（`mode=capitals&adv=1`）：新题号前缀 `capa:<n>`（进阶专有题，如「以下哪个城市是一个国家的首都？」「以下哪个城市位于智利？」），另有少量标准前缀 `cap:<n>` 混入。全是文本题（城市名），进题库。
+- **历史·进阶**（`mode=history&adv=1`）：沿用 25 个历史前缀与 1038–1257 题号段（如 `gbr1153`、`jpk1204`、`rev1199`）。与标准历史池约 1/4 重叠（重叠题答案一致、无冲突），其余为标准历史池未采到的难题，需单独采集。
+- **数学·进阶**（`mode=math&adv=1`）：`kind:'math'`，题号 `m:<base36 hash>`；同一模板换参数就是新题号（样本间 id 几乎不重复），无法靠题库，只能引擎现场算。新模板（已加入 `SCEngine.solveMath`）：
+  - `a mod b = ?`
+  - `∛N = ?`
+  - `log_b(n) + log_d(m) = ?`、`log_b(n) × log_d(m) = ?`（下标数字 ₀–₉，底数 2–5）
+  - `f(x) = ax² ± bx ± c,  f(k) = ?`
+  - `ax² ± c = d  (x > 0)`（qk=`x`）
+  - `x + y = A,  Bx + y = C  ⇒  x = ?`（qk=`x`，2×2 一次方程组）
+  - `a + b + c + … + last = ?`（等差求和）
+  - 其余（`a! ÷ b!`、`a(x ± c)`、`ax − b = cx + d`、`a² ± b²` 等）由既有求值器覆盖。
+  - 实测首采 382 道进阶数学唯一题 382/382 全解，标准数学 2659/2659 仍全解。
+
+### 13.2 qn 反作弊：作答必须回传题面 nonce
+
+- `q` 消息新增 `qn`（6 位 hex）与 `cids`（恒为 `["c0","c1","c2","c3"]`）。
+- `a` 消息必须原样带回 `qn`，否则服务端回 `{"type":"rej","code":"bad_nonce","i":…}`，**该回答不计分**（`r` 公布仍会到达，所以旧脚本看起来还在作答，实际整局作废）。
+- 实测组合：
+  - `{type:'a', i, c, cid:'c0'}`（无 qn）→ `rej bad_nonce`；
+  - `{type:'a', i, c, qn}`（无 cid）→ `ack`（服务端把 cid 补成 `c0`）；
+  - `{type:'a', i, c, cid, qn, f:0, p:[…], ms}` → `ack`。`f`（输入指纹位：1=`navigator.webdriver`、2=无真实按键、4=鼠标未动）、`p=[dx,dy,按住ms,移动次数,设备类型]`、`ms` 服务端不校验（V3 仍成立），但会被记录。
+- **v1.6.0 脚本**：自动作答改为发送 `{type:'a', i, c, cid: q.cids[idx], ms: ms+260~960 随机, f: 0, p: [55~99, 30~84, 70~159, 6~16, 0], qn: q.qn}`，伪造一份自洽的「鼠标点击所选按钮」输入样本；并处理 `rej` 消息（提示「站点拒收作答：bad_nonce」）。**旧版 v1.5.0 不带 qn，在新站会被整局拒收。**
+- 采集器（`harvest/vs.mjs`）同样带 `qn`/`cid` 与伪造指纹（`f:0, p:[…], ms:850~1450`）。
+
+### 13.3 好友房自配对（vs）—— 免排队批量采集
+
+- 连接：`wss://smartestcountry.com/ws?lang=zh&mode=<mode>&vs=<8–16位 [a-z0-9]>&c=4&pic=1`。两个连接用同一个 `vs`，`hi` 后各自发 `play{seen, adv?, vs}`，约 0.15–0.4 s 内双方收到 `start{priv:true}`（不计排名），**免 Cloudflare Turnstile、免公共匹配排队**。
+- 一局仍是 5 题，服务端固定节奏：`start` 后约 3.2 s 发第 1 题，之后约每 3.2 s 一题，一局约 20.3 s；提前作答不会加快节奏。`end` 后等 150–300 ms 同一连接再发 `play`（同一 `vs` 码一直有效）即可连打，无需重连。
+- 单出口 IP 并发上限：8 对（16 socket）稳定；12 对（24 socket）起有连接被 close code **1008** 断开；16 对以上大量 1008。每个出口 8 对 × 60 秒约 110–120 行（19–24 局）。各节点质量波动大（有的 24 局 0 错，有的 14 个 1008、仅 12 局）。
+- V1 复核：`seen` 仍以 ≤2500 个题号、≤19950 字符为安全窗口；全量题库当 `seen`（≥40KB）会被服务端整段静默忽略并卡在 waiting。旧 `harvest.mjs` 的随机 2500 子集策略保持不变。
+- 工具：
+  - `harvest/vs.mjs`：好友房采集器（`--lang --mode --adv --pairs --minutes --seen --known --out --reuses --quiet --debug`），输出格式与 `harvest.mjs` 一致（含 `qk/args/prompt/choices/correct/s`）。
+  - `harvest/rotate-vs.mjs`：按 Clash 出口 IP 去重（9 个地区），依次切节点各跑 60 s，结束恢复原节点；用法 `ROTATE_SECS=60 ROTATE_PAIRS=8 node harvest/rotate-vs.mjs -- --lang zh --mode capitals --adv 1 --out … --known …`。
+  - 直连（本机 IPv6，`env -u HTTPS_PROXY -u HTTP_PROXY -u NODE_USE_ENV_PROXY`）与代理（7897）是不同出口 IP，可并行叠加。
+### 13.4 新版题库采集结果（2026-12-26）
+
+- 采集流：直连 IPv6 + Clash 9 出口轮换 并行。工具 `harvest/vs.mjs`（好友房 8 对/出口）与 `harvest/rotate-vs.mjs`；每轮（9 节点×60s）约 1,000 行；进阶首都共 2 轮轮换 + 2 段直连，进阶历史 1 轮轮换 + 2 段直连；进阶数学另采 382 道唯一题做模板验证。
+- 新增原始文件：`raw_zh_capitals_adv.jsonl`（3,864 行）、`raw_zh_history_adv.jsonl`（1,999 行）、`raw_zh_math_adv.jsonl`（382 行）。raw 合计 168,841 行 / 20 个文件。
+- 题库（zh）30,466 → **33,524** 题（嵌入成品 33,521，EMBED_EXCLUDE 排除 3 条）；覆盖报告 zh 唯一知识题 **33,341**（+3,058）。
+- 首都·进阶：3,864 行 → 唯一 **2,630**（其中 `capa:` 2,231 题 + `cap:` 399 题），区间 0–3451；末窗口新增率仍约 40%，工具估计总量 2,747（覆盖 95.7%）——鉴于 `capa:` 题号 0–3451 仍稀疏，后续可再轮 1–2 轮补全。
+- 历史·进阶：1,999 行 → 唯一 **960**（其中 678 题是标准历史池没有的新题；与标准历史重叠 282 题、答案一致无冲突）；末窗口新增率约 14%，工具估计总量 5,454（覆盖 17.6%），远未饱和，可继续采集。
+- 数学·进阶：题号 `m:` 按题生成不可入题库；引擎 8 类新模板上线后，382/382 唯一题全解；全量单测 168,841 / 168,841 通过（含标准数学 2,659 唯一题）。
+- 采集命令见 README「重新构建 / 继续扩库」。
