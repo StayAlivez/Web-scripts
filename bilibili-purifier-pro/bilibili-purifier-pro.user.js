@@ -4,6 +4,7 @@
 // @version      1.0.0
 // @description  全站广告清除(接口级过滤 + DOM槽位清理 + ShadowDOM评论区置顶广告) · 直播自动降画质解除(playurl qn改写 + 播放器实例守卫) · 视频页默认最高画质 · 前台控制台(Alt+B)
 // @author       WorkBuddy
+// @license      MIT
 // @match        *://www.bilibili.com/*
 // @match        *://search.bilibili.com/*
 // @match        *://live.bilibili.com/*
